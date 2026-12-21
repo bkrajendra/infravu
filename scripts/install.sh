@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 REPO="${INFRAVU_REPO:-bkrajendra/infravu}"
 VERSION="${INFRAVU_VERSION:-latest}"
 BINARY_NAME="infravu-agent"
 SERVICE_NAME="${INFRAVU_SERVICE_NAME:-infravu-agent}"
+SERVICE_NAME="${SERVICE_NAME%.service}"
+# Full unit name: older systemd (e.g. SLES 12 / older openSUSE) rejects names
+# without the .service suffix with "Failed to issue method call: Invalid argument".
+SERVICE_UNIT="${SERVICE_NAME}.service"
 LOCAL_BINARY="${INFRAVU_LOCAL_BINARY:-}"
 
 log() {
@@ -15,6 +19,8 @@ fail() {
   printf '[infravu] error: %s\n' "$*" >&2
   exit 1
 }
+
+trap 'rc=$?; printf "[infravu] error: command failed (exit %s) at line %s: %s\n" "$rc" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 usage() {
   cat <<'USAGE'
@@ -138,16 +144,16 @@ stop_running_agent() {
 service_stopped=false
 if [ "$os" = "Linux" ] && command -v systemctl >/dev/null 2>&1; then
   if [ -w /etc/systemd/system ]; then
-    if systemctl is-active --quiet "$SERVICE_NAME"; then
+    if systemctl is-active --quiet "$SERVICE_UNIT"; then
       log "stopping systemd service ${SERVICE_NAME} before replacing the binary"
-      systemctl stop "$SERVICE_NAME"
+      systemctl stop "$SERVICE_UNIT"
       service_stopped=true
     fi
   else
     command -v sudo >/dev/null 2>&1 || fail "stopping the existing systemd service requires sudo"
-    if sudo systemctl is-active --quiet "$SERVICE_NAME"; then
+    if sudo systemctl is-active --quiet "$SERVICE_UNIT"; then
       log "stopping systemd service ${SERVICE_NAME} before replacing the binary"
-      sudo systemctl stop "$SERVICE_NAME"
+      sudo systemctl stop "$SERVICE_UNIT"
       service_stopped=true
     fi
   fi
@@ -161,7 +167,7 @@ install_binary
 binary_path="${install_dir}/${BINARY_NAME}"
 
 if [ "$os" = "Linux" ] && command -v systemctl >/dev/null 2>&1; then
-  service_file="/etc/systemd/system/${SERVICE_NAME}.service"
+  service_file="/etc/systemd/system/${SERVICE_UNIT}"
   service_contents="[Unit]
 Description=InfraVu resource monitoring agent
 Wants=network-online.target
@@ -182,21 +188,21 @@ WantedBy=multi-user.target
   if [ -w /etc/systemd/system ]; then
     printf '%s' "$service_contents" > "$service_file"
     systemctl daemon-reload
-    systemctl enable "$SERVICE_NAME"
-    if systemctl is-active --quiet "$SERVICE_NAME"; then
-      systemctl restart "$SERVICE_NAME"
+    systemctl enable "$SERVICE_UNIT"
+    if systemctl is-active --quiet "$SERVICE_UNIT"; then
+      systemctl restart "$SERVICE_UNIT"
     else
-      systemctl start "$SERVICE_NAME"
+      systemctl start "$SERVICE_UNIT"
     fi
   else
     command -v sudo >/dev/null 2>&1 || fail "systemd service installation requires sudo"
     printf '%s' "$service_contents" | sudo tee "$service_file" >/dev/null
     sudo systemctl daemon-reload
-    sudo systemctl enable "$SERVICE_NAME"
-    if sudo systemctl is-active --quiet "$SERVICE_NAME"; then
-      sudo systemctl restart "$SERVICE_NAME"
+    sudo systemctl enable "$SERVICE_UNIT"
+    if sudo systemctl is-active --quiet "$SERVICE_UNIT"; then
+      sudo systemctl restart "$SERVICE_UNIT"
     else
-      sudo systemctl start "$SERVICE_NAME"
+      sudo systemctl start "$SERVICE_UNIT"
     fi
   fi
 
