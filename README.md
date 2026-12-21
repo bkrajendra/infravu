@@ -30,6 +30,54 @@ irm https://raw.githubusercontent.com/bkrajendra/infravu/main/scripts/install.ps
 
 Linux registers or updates the `infravu-agent` systemd service on port `9100`. macOS and Windows install the binary without registering a service.
 
+### Offline install (servers without internet access)
+
+Each GitHub release has a zip for each platform. The zip contains the agent binary and the installer. When the binary is next to the installer, the installer uses it and downloads nothing.
+
+| Platform | Release asset | Contents |
+| --- | --- | --- |
+| Linux x86_64 | `infravu-agent-linux-x86_64.zip` | `infravu-agent`, `install.sh` |
+| macOS arm64 | `infravu-agent-macos-arm64.zip` | `infravu-agent`, `install.sh` |
+| Windows x86_64 | `infravu-agent-windows-x86_64.zip` | `infravu-agent.exe`, `install.ps1` |
+
+1. On a machine with internet access, download the zip for the server's platform from the [Releases page](https://github.com/bkrajendra/infravu/releases/latest).
+2. Copy it to the server, for example with `scp` or a USB drive:
+
+   ```bash
+   scp infravu-agent-linux-x86_64.zip user@server:/tmp/
+   ```
+
+3. On the server, extract the zip and run the installer:
+
+   ```bash
+   cd /tmp
+   unzip infravu-agent-linux-x86_64.zip
+   cd infravu-agent-linux-x86_64
+   sudo bash install.sh
+   ```
+
+   If `unzip` is not installed, use `python3 -m zipfile -e infravu-agent-linux-x86_64.zip .` or `bsdtar -xf infravu-agent-linux-x86_64.zip`. Or extract the zip on another machine and copy the extracted folder to the server.
+
+   On Windows PowerShell:
+
+   ```powershell
+   Expand-Archive .\infravu-agent-windows-x86_64.zip -DestinationPath .
+   cd .\infravu-agent-windows-x86_64
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+The offline install does the same things as the online one: on Linux it registers the systemd service, and it stops any agent that is already running. To update an offline server, repeat these steps with the newer zip.
+
+The installer can also use an agent binary stored anywhere on the server:
+
+```bash
+sudo bash install.sh --binary /path/to/infravu-agent          # or INFRAVU_LOCAL_BINARY=/path/to/infravu-agent
+```
+
+```powershell
+.\install.ps1 -Binary C:\path\to\infravu-agent.exe            # or $env:INFRAVU_LOCAL_BINARY
+```
+
 ### 2. Start the dashboard
 
 From the repository root:

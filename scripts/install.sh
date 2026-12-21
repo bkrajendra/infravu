@@ -5,6 +5,7 @@ REPO="${INFRAVU_REPO:-bkrajendra/infravu}"
 VERSION="${INFRAVU_VERSION:-latest}"
 BINARY_NAME="infravu-agent"
 SERVICE_NAME="${INFRAVU_SERVICE_NAME:-infravu-agent}"
+LOCAL_BINARY="${INFRAVU_LOCAL_BINARY:-}"
 
 log() {
   printf '[infravu] %s\n' "$*"
@@ -15,7 +16,46 @@ fail() {
   exit 1
 }
 
-command -v curl >/dev/null 2>&1 || fail "curl is required"
+usage() {
+  cat <<'USAGE'
+Usage: install.sh [--binary <path>]
+
+Without arguments the agent binary is downloaded from GitHub releases.
+If an infravu-agent binary sits next to this script (as in the offline
+release zip), it is installed instead and no download is attempted.
+
+  --binary <path>  Install this local agent binary instead of downloading
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --binary)
+      [ $# -ge 2 ] || fail "--binary requires a path"
+      LOCAL_BINARY="$2"
+      shift 2
+      ;;
+    --binary=*)
+      LOCAL_BINARY="${1#*=}"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      fail "unknown argument: $1 (see --help)"
+      ;;
+  esac
+done
+
+# Offline package: use the binary shipped next to this script when present.
+if [ -z "$LOCAL_BINARY" ] && [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -f "${script_dir}/${BINARY_NAME}" ]; then
+    LOCAL_BINARY="${script_dir}/${BINARY_NAME}"
+  fi
+fi
 
 os="$(uname -s)"
 arch="$(uname -m)"
@@ -36,18 +76,26 @@ case "$os:$arch" in
     ;;
 esac
 
-if [ "$VERSION" = "latest" ]; then
-  download_url="https://github.com/${REPO}/releases/latest/download/${asset}"
-else
-  download_url="https://github.com/${REPO}/releases/download/${VERSION}/${asset}"
-fi
-
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
-
 tmp_binary="${tmp_dir}/${BINARY_NAME}"
-log "downloading ${asset} from ${REPO} (${VERSION})"
-curl --fail --location --show-error --silent "$download_url" --output "$tmp_binary"
+
+if [ -n "$LOCAL_BINARY" ]; then
+  [ -f "$LOCAL_BINARY" ] || fail "local binary not found: ${LOCAL_BINARY}"
+  log "installing local binary ${LOCAL_BINARY} (no download)"
+  cp "$LOCAL_BINARY" "$tmp_binary"
+else
+  command -v curl >/dev/null 2>&1 || fail "curl is required (or pass --binary <path> for an offline install)"
+
+  if [ "$VERSION" = "latest" ]; then
+    download_url="https://github.com/${REPO}/releases/latest/download/${asset}"
+  else
+    download_url="https://github.com/${REPO}/releases/download/${VERSION}/${asset}"
+  fi
+
+  log "downloading ${asset} from ${REPO} (${VERSION})"
+  curl --fail --location --show-error --silent "$download_url" --output "$tmp_binary"
+fi
 chmod 0755 "$tmp_binary"
 
 install_binary() {

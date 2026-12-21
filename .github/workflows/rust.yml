@@ -8,12 +8,14 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "services/agent/**"
+      - "scripts/**"
       - ".github/workflows/rust.yml"
   pull_request:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
       - "services/agent/**"
+      - "scripts/**"
       - ".github/workflows/rust.yml"
 
 jobs:
@@ -61,6 +63,27 @@ jobs:
           else
             cp "target/${{ matrix.target }}/release/linux-resource-monitor" "release-assets/${{ matrix.artifact }}"
           fi
+
+      - name: Package offline zip
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          pkg="infravu-agent-${{ matrix.artifact }}"
+          mkdir -p "$pkg"
+          cp "target/${{ matrix.target }}/release/linux-resource-monitor" "$pkg/infravu-agent"
+          cp scripts/install.sh "$pkg/install.sh"
+          chmod 0755 "$pkg/infravu-agent" "$pkg/install.sh"
+          zip -r "release-assets/${pkg}.zip" "$pkg"
+
+      - name: Package offline zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $pkg = "infravu-agent-${{ matrix.artifact }}"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/linux-resource-monitor.exe" "$pkg/infravu-agent.exe"
+          Copy-Item "scripts/install.ps1" "$pkg/install.ps1"
+          Compress-Archive -Path $pkg -DestinationPath "release-assets/$pkg.zip" -Force
 
       - name: Upload release binary
         uses: actions/upload-artifact@v4
